@@ -39,52 +39,93 @@ def native_select(page, keyword, exact=False):
 def parse_sims_table(page, current_w):
     frames = [page.main_frame] + page.frames
     target_frame = page.main_frame
-    table_data = None
+    extracted = None
 
     for frame in frames:
         try:
+            # Dùng tọa độ hiển thị thực tế (BoundingBox) để khớp 100% cột Thứ 2 -> Chủ nhật và hàng Tiết 1 -> 10
             res = frame.evaluate("""() => {
                 const tables = Array.from(document.querySelectorAll('table'));
                 const tkb = tables.find(t => t.innerText.includes('Mã lớp') && t.innerText.includes('Thứ 2'));
                 if (!tkb) return null;
 
-                const trs = Array.from(tkb.querySelectorAll('tr'));
-                const grid = [];
-                for (let r = 0; r < trs.length; r++) {
-                    if (!grid[r]) grid[r] = [];
-                    let c = 0;
-                    const cells = Array.from(trs[r].querySelectorAll('td, th'));
-                    for (const cell of cells) {
-                        while (grid[r][c]) c++;
-                        const rs = parseInt(cell.getAttribute('rowspan') || '1', 10);
-                        const cs = parseInt(cell.getAttribute('colspan') || '1', 10);
-                        const text = cell.innerText.trim();
-                        for (let dr = 0; dr < rs; dr++) {
-                            if (!grid[r + dr]) grid[r + dr] = [];
-                            for (let dc = 0; dc < cs; dc++) {
-                                grid[r + dr][c + dc] = {
-                                    text: text,
-                                    rowspan: rs,
-                                    colspan: cs,
-                                    isOrigin: (dr === 0 && dc === 0)
-                                };
-                            }
-                        }
-                        c += cs;
+                const dayHeaders = [];
+                const tietRows = [];
+                const buoiRows = [];
+                const allCells = Array.from(tkb.querySelectorAll('td, th'));
+
+                const dayMap = {
+                    'thứ 2': 2, 'thứ 3': 3, 'thứ 4': 4,
+                    'thứ 5': 5, 'thứ 6': 6, 'thứ 7': 7, 'chủ nhật': 8
+                };
+
+                // 1. Lấy tọa độ X của 7 cột Thứ 2 -> Chủ nhật
+                for (const cell of allCells) {
+                    const txt = cell.innerText.trim().toLowerCase();
+                    if (dayMap[txt]) {
+                        const rect = cell.getBoundingClientRect();
+                        dayHeaders.push({ d: dayMap[txt], left: rect.left, right: rect.right, centerX: (rect.left + rect.right) / 2 });
                     }
                 }
-                return grid;
+                if (dayHeaders.length < 7) return null;
+
+                // 2. Lấy tọa độ Y của các hàng Tiết (1..12) và Buổi (Sáng/Chiều/Tối)
+                for (const cell of allCells) {
+                    const txt = cell.innerText.trim();
+                    const rect = cell.getBoundingClientRect();
+                    if (/^(1|2|3|4|5|6|7|8|9|10|11|12)$/.test(txt) && rect.left < dayHeaders[0].left) {
+                        tietRows.push({ tiet: parseInt(txt, 10), top: rect.top, bottom: rect.bottom, centerY: (rect.top + rect.bottom) / 2 });
+                    }
+                    if (['Sáng', 'Chiều', 'Tối'].includes(txt) && rect.left < dayHeaders[0].left) {
+                        buoiRows.push({ buoi: txt, top: rect.top, bottom: rect.bottom });
+                    }
+                }
+
+                // 3. Quét tất cả các ô nằm bên dưới hàng tiêu đề và nằm trong vùng cột Thứ 2 -> Chủ nhật
+                const headerBottom = Math.max(...dayHeaders.map(h => h.left ? cellBottom(tkb) : 0));
+                function cellBottom(table) {
+                    const th = Array.from(table.querySelectorAll('td, th')).find(c => c.innerText.trim().toLowerCase() === 'thứ 2');
+                    return th ? th.getBoundingClientRect().bottom : 0;
+                }
+                const minTop = cellBottom(tkb) - 2;
+
+                const results = [];
+                for (const cell of allCells) {
+                    const txt = cell.innerText.trim();
+                    if (!txt || txt.length < 2) continue;
+                    const rect = cell.getBoundingClientRect();
+                    if (rect.top < minTop) continue;
+
+                    const centerX = (rect.left + rect.right) / 2;
+                    const matchedDay = dayHeaders.find(h => centerX >= h.left - 5 && centerX <= h.right + 5);
+                    if (!matchedDay) continue;
+
+                    // Tìm các tiết nằm trong chiều cao của ô môn học này
+                    const matchedTiets = tietRows
+                        .filter(t => t.centerY >= rect.top - 3 && t.centerY <= rect.bottom + 3)
+                        .map(t => t.tiet)
+                        .sort((a, b) => a - b);
+
+                    const centerY = (rect.top + rect.bottom) / 2;
+                    const matchedBuoi = buoiRows.find(b => centerY >= b.top - 5 && centerY <= b.bottom + 5);
+
+                    results.push({
+                        d: matchedDay.d,
+                        b: matchedBuoi ? matchedBuoi.buoi : (matchedTiets[0] >= 6 ? 'Chiều' : 'Sáng'),
+                        tiets: matchedTiets,
+                        text: txt
+                    });
+                }
+                return results;
             }""")
-            if res:
-                table_data = res
+            if res is not None:
+                extracted = res
                 target_frame = frame
                 break
         except Exception:
             continue
 
     page_text = target_frame.inner_text("body")
-    
-    # Lấy đúng số tuần từ chuỗi "TUẦN 19" hoặc dùng số tuần đang chọn (current_w)
     week_match = re.search(r"TUẦN\s*(\d+)", page_text, re.I)
     week_num = int(week_match.group(1)) if week_match else current_w
     
@@ -97,98 +138,62 @@ def parse_sims_table(page, current_w):
     from_date = d1.strftime("%Y-%m-%d")
     to_date = d2.strftime("%Y-%m-%d")
 
+    if not extracted:
+        return None
+
     items = []
-    if not table_data:
-        return None
-
-    # Tìm đúng vị trí cột của từng ngày từ Thứ 2 -> Chủ nhật trên hàng tiêu đề
-    day_cols = {} # {2: col_index, 3: col_index, ..., 8: col_index}
-    header_row_idx = -1
-    col_buoi = -1
-    col_tiet = -1
-
-    day_names = {
-        "thứ 2": 2, "thứ 3": 3, "thứ 4": 4,
-        "thứ 5": 5, "thứ 6": 6, "thứ 7": 7, "chủ nhật": 8
-    }
-
-    for r_idx, row in enumerate(table_data):
-        texts = [c["text"].strip().lower() if c else "" for c in row]
-        if "thứ 2" in texts and "thứ 3" in texts:
-            header_row_idx = r_idx
-            for c_idx, txt in enumerate(texts):
-                if txt in day_names:
-                    day_cols[day_names[txt]] = c_idx
-                elif txt == "buổi":
-                    col_buoi = c_idx
-                elif txt == "tiết":
-                    col_tiet = c_idx
-            break
-
-    if header_row_idx == -1 or len(day_cols) < 7:
-        return None
-
-    for r_idx in range(header_row_idx + 1, len(table_data)):
-        row = table_data[r_idx]
-        if not row:
+    for cell in extracted:
+        raw_text = cell["text"]
+        lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
+        if not lines:
             continue
 
-        buoi = row[col_buoi]["text"].strip() if (col_buoi != -1 and col_buoi < len(row) and row[col_buoi]) else "Sáng"
-        tiet_bat_dau_str = row[col_tiet]["text"].strip() if (col_tiet != -1 and col_tiet < len(row) and row[col_tiet]) else ""
-        tiet_bd = int(tiet_bat_dau_str) if tiet_bat_dau_str.isdigit() else 1
+        ten_mon = lines[0].lstrip("* ").strip()
+        # Bỏ qua ô Chào cờ nếu bạn không muốn hiện thành 1 môn học riêng, hoặc giữ lại tùy ý
+        if ten_mon.lower() == "chào cờ":
+            continue
 
-        # Quét chính xác theo từng cột ngày đã ánh xạ (2 = Thứ 2 ... 8 = Chủ nhật)
-        for day_num, c_idx in day_cols.items():
-            if c_idx >= len(row) or not row[c_idx]:
+        tiets = cell.get("tiets", [])
+        if len(tiets) > 1:
+            tiet_label = f"Tiết {tiets[0]}-{tiets[-1]}"
+        elif len(tiets) == 1:
+            tiet_label = f"Tiết {tiets[0]}"
+        else:
+            tiet_label = ""
+
+        phong = ""
+        gvs = []
+        ghi_chu = ""
+
+        for line in lines[1:]:
+            low = line.lower()
+            if "phòng" in low or "sân" in low or line.startswith("P.") or line.startswith("P "):
+                phong = line
+            elif "thi" in low or re.match(r"^\d+/\d+$", line):
+                ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
+            elif "chào cờ" in low:
                 continue
-            cell_info = row[c_idx]
-            if not cell_info["isOrigin"]:
-                continue
+            else:
+                gvs.append(line)
 
-            raw_text = cell_info["text"].strip()
-            if not raw_text or len(raw_text) < 2 or raw_text.lower() in day_names:
-                continue
-
-            rs = cell_info["rowspan"]
-            tiet_kt = tiet_bd + rs - 1
-            tiet_label = f"Tiết {tiet_bd}-{tiet_kt}" if rs > 1 else f"Tiết {tiet_bd}"
-
-            lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
-            ten_mon = lines[0].lstrip("* ").strip()
-            phong = ""
-            gvs = []
-            ghi_chu = ""
-
-            for line in lines[1:]:
-                low = line.lower()
-                if "phòng" in low or "sân" in low or line.startswith("P.") or line.startswith("P "):
-                    phong = line
-                elif "thi" in low or re.match(r"^\d+/\d+$", line):
-                    ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
-                elif "chào cờ" in low:
-                    continue
-                else:
-                    gvs.append(line)
-
-            item = {
-                "d": day_num,
-                "b": buoi,
-                "t": tiet_label,
-                "n": ten_mon,
-                "r": phong,
-                "g": ", ".join(gvs)
-            }
-            if ghi_chu:
-                item["x"] = ghi_chu
-            go_target = map_subject(ten_mon)
-            if go_target:
-                item["go"] = go_target
-            items.append(item)
+        item = {
+            "d": cell["d"],
+            "b": cell["b"],
+            "t": tiet_label,
+            "n": ten_mon,
+            "r": phong,
+            "g": ", ".join(gvs)
+        }
+        if ghi_chu:
+            item["x"] = ghi_chu
+        go_target = map_subject(ten_mon)
+        if go_target:
+            item["go"] = go_target
+        items.append(item)
 
     if not items:
         return None
 
-    # Sắp xếp các môn trong tuần theo đúng thứ tự từ Thứ 2 -> Chủ nhật, sau đó theo Buổi
     buoi_order = {"Sáng": 1, "Chiều": 2, "Tối": 3}
     items.sort(key=lambda x: (x["d"], buoi_order.get(x["b"], 4)))
 
@@ -210,7 +215,7 @@ def click_search(page):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
         
         page.goto("https://nln.phanmemdaotao.edu.vn/", timeout=60000, wait_until="domcontentloaded")
         page.wait_for_timeout(3000)
