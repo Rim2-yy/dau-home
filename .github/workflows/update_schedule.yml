@@ -1,13 +1,9 @@
-name: Cap nhat lich hoc tu dong
+name: Cap nhat lich hoc len Firebase
 
 on:
   schedule:
-    # Chạy vào 14:00 UTC hàng ngày (tức 21:00 tối giờ Việt Nam)
     - cron: '0 14 * * *'
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -21,18 +17,12 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Cai dat Playwright
+      - name: Cai dat thu vien
         run: |
-          pip install playwright
+          pip install playwright firebase-admin
           playwright install chromium
 
-      - name: Chay script lay lich hoc
+      - name: Chay script day lich len Firebase
+        env:
+          FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
         run: python fetch_schedule.py
-
-      - name: Luu file lich_hoc.json len GitHub
-        run: |
-          git config --local user.email "github-actions[bot]@https://github.com"
-          git config --local user.name "github-actions[bot]"
-          git add lich_hoc.json
-          git commit -m "Tu dong cap nhat lich hoc" || exit 0
-          git push
