@@ -121,6 +121,16 @@ function renderSched(){
  if(n)n.onclick=function(){SI=(SI+1)%SCHED.length;renderSched()};
  [].forEach.call(box.querySelectorAll('.sgo'),function(b){b.onclick=function(){var s=SUBJECTS.filter(function(z){return z.t===b.getAttribute('data-go')})[0];if(s){setG(s.g||'');openSubject(s)}}})}
 renderSched();
+ function syncSchedule(){
+  fetch('lich_hoc.json?t='+Date.now()).then(function(r){return r.json()}).then(function(d){
+    if(Array.isArray(d)&&d.length&&JSON.stringify(d)!==JSON.stringify(SCHED)){
+      SCHED=d;SI=-1;renderSched();
+    }
+  }).catch(function(){});
+}
+syncSchedule();
+setInterval(syncSchedule,60000);
+
 document.getElementById('back').onclick=function(){fr.srcdoc='';fr.style.display='none';bar.style.display='none';home.style.display='block'};
 </script>
 </body>
