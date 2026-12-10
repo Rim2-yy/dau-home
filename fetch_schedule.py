@@ -36,7 +36,7 @@ def native_select(page, keyword, exact=False):
                     return True
     return False
 
-def parse_sims_table(page):
+def parse_sims_table(page, current_w):
     frames = [page.main_frame] + page.frames
     target_frame = page.main_frame
     table_data = None
@@ -65,6 +65,7 @@ def parse_sims_table(page):
                                 grid[r + dr][c + dc] = {
                                     text: text,
                                     rowspan: rs,
+                                    colspan: cs,
                                     isOrigin: (dr === 0 && dc === 0)
                                 };
                             }
@@ -82,8 +83,10 @@ def parse_sims_table(page):
             continue
 
     page_text = target_frame.inner_text("body")
+    
+    # Lấy đúng số tuần từ chuỗi "TUẦN 19" hoặc dùng số tuần đang chọn (current_w)
     week_match = re.search(r"TUẦN\s*(\d+)", page_text, re.I)
-    week_num = int(week_match.group(1)) if week_match else 0
+    week_num = int(week_match.group(1)) if week_match else current_w
     
     date_matches = re.findall(r"(\d{2}/\d{2}/\d{4})", page_text)
     if len(date_matches) < 2:
@@ -98,34 +101,44 @@ def parse_sims_table(page):
     if not table_data:
         return None
 
-    # Tìm hàng tiêu đề chứa chính xác chữ "Thứ 2" và "Thứ 3"
+    # Tìm đúng vị trí cột của từng ngày từ Thứ 2 -> Chủ nhật trên hàng tiêu đề
+    day_cols = {} # {2: col_index, 3: col_index, ..., 8: col_index}
     header_row_idx = -1
-    col_thu2 = -1
     col_buoi = -1
     col_tiet = -1
+
+    day_names = {
+        "thứ 2": 2, "thứ 3": 3, "thứ 4": 4,
+        "thứ 5": 5, "thứ 6": 6, "thứ 7": 7, "chủ nhật": 8
+    }
+
     for r_idx, row in enumerate(table_data):
-        texts = [c["text"].strip() if c else "" for c in row]
-        if "Thứ 2" in texts and "Thứ 3" in texts:
+        texts = [c["text"].strip().lower() if c else "" for c in row]
+        if "thứ 2" in texts and "thứ 3" in texts:
             header_row_idx = r_idx
-            col_thu2 = texts.index("Thứ 2")
-            if "Buổi" in texts: col_buoi = texts.index("Buổi")
-            if "Tiết" in texts: col_tiet = texts.index("Tiết")
+            for c_idx, txt in enumerate(texts):
+                if txt in day_names:
+                    day_cols[day_names[txt]] = c_idx
+                elif txt == "buổi":
+                    col_buoi = c_idx
+                elif txt == "tiết":
+                    col_tiet = c_idx
             break
 
-    if header_row_idx == -1 or col_thu2 == -1:
+    if header_row_idx == -1 or len(day_cols) < 7:
         return None
 
     for r_idx in range(header_row_idx + 1, len(table_data)):
         row = table_data[r_idx]
-        if not row or len(row) <= col_thu2:
+        if not row:
             continue
 
-        buoi = row[col_buoi]["text"].strip() if (col_buoi != -1 and row[col_buoi]) else "Sáng"
-        tiet_bat_dau_str = row[col_tiet]["text"].strip() if (col_tiet != -1 and row[col_tiet]) else ""
+        buoi = row[col_buoi]["text"].strip() if (col_buoi != -1 and col_buoi < len(row) and row[col_buoi]) else "Sáng"
+        tiet_bat_dau_str = row[col_tiet]["text"].strip() if (col_tiet != -1 and col_tiet < len(row) and row[col_tiet]) else ""
         tiet_bd = int(tiet_bat_dau_str) if tiet_bat_dau_str.isdigit() else 1
 
-        for offset in range(7):
-            c_idx = col_thu2 + offset
+        # Quét chính xác theo từng cột ngày đã ánh xạ (2 = Thứ 2 ... 8 = Chủ nhật)
+        for day_num, c_idx in day_cols.items():
             if c_idx >= len(row) or not row[c_idx]:
                 continue
             cell_info = row[c_idx]
@@ -133,8 +146,7 @@ def parse_sims_table(page):
                 continue
 
             raw_text = cell_info["text"].strip()
-            # Bỏ qua nếu ô trống hoặc vô tình dính chữ tiêu đề Thứ
-            if not raw_text or len(raw_text) < 2 or raw_text in ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]:
+            if not raw_text or len(raw_text) < 2 or raw_text.lower() in day_names:
                 continue
 
             rs = cell_info["rowspan"]
@@ -159,7 +171,7 @@ def parse_sims_table(page):
                     gvs.append(line)
 
             item = {
-                "d": offset + 2, # 2 = Thứ 2 ... 8 = Chủ nhật
+                "d": day_num,
                 "b": buoi,
                 "t": tiet_label,
                 "n": ten_mon,
@@ -175,6 +187,10 @@ def parse_sims_table(page):
 
     if not items:
         return None
+
+    # Sắp xếp các môn trong tuần theo đúng thứ tự từ Thứ 2 -> Chủ nhật, sau đó theo Buổi
+    buoi_order = {"Sáng": 1, "Chiều": 2, "Tối": 3}
+    items.sort(key=lambda x: (x["d"], buoi_order.get(x["b"], 4)))
 
     return {
         "w": week_num,
@@ -213,15 +229,14 @@ def main():
         native_select(page, "K43")
         native_select(page, "43E")
         
-        # Quét từ Tuần 19 trở đi (bỏ qua các tuần đã qua từ đầu học kỳ)
         all_weeks = []
         for w in range(19, 30):
             if not native_select(page, f"Tuần {w}", exact=True):
                 break
             click_search(page)
-            w_data = parse_sims_table(page)
+            w_data = parse_sims_table(page, w)
             if w_data:
-                print(f"Da lay xong Tuan {w} ({len(w_data['items'])} mon)")
+                print(f"Da lay xong Tuan {w}:", json.dumps(w_data, ensure_ascii=False))
                 all_weeks.append(w_data)
         
         if all_weeks:
