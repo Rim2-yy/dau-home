@@ -39,96 +39,31 @@ def native_select(page, keyword, exact=False):
 def parse_sims_table(page, current_w):
     frames = [page.main_frame] + page.frames
     target_frame = page.main_frame
-    extracted = None
+    rows_data = None
 
     for frame in frames:
         try:
-            # Dùng tọa độ hiển thị thực tế (BoundingBox) để khớp 100% cột Thứ 2 -> Chủ nhật và hàng Tiết 1 -> 10
             res = frame.evaluate("""() => {
                 const tables = Array.from(document.querySelectorAll('table'));
                 const tkb = tables.find(t => t.innerText.includes('Mã lớp') && t.innerText.includes('Thứ 2'));
                 if (!tkb) return null;
 
-                const dayHeaders = [];
-                const tietRows = [];
-                const buoiRows = [];
-                const allCells = Array.from(tkb.querySelectorAll('td, th'));
-
-                const dayMap = {
-                    'thứ 2': 2, 'thứ 3': 3, 'thứ 4': 4,
-                    'thứ 5': 5, 'thứ 6': 6, 'thứ 7': 7, 'chủ nhật': 8
-                };
-
-                // 1. Lấy tọa độ X của 7 cột Thứ 2 -> Chủ nhật
-                for (const cell of allCells) {
-                    const txt = cell.innerText.trim().toLowerCase();
-                    if (dayMap[txt]) {
-                        const rect = cell.getBoundingClientRect();
-                        dayHeaders.push({ d: dayMap[txt], left: rect.left, right: rect.right, centerX: (rect.left + rect.right) / 2 });
-                    }
-                }
-                if (dayHeaders.length < 7) return null;
-
-                // 2. Lấy tọa độ Y của các hàng Tiết (1..12) và Buổi (Sáng/Chiều/Tối)
-                for (const cell of allCells) {
-                    const txt = cell.innerText.trim();
-                    const rect = cell.getBoundingClientRect();
-                    if (/^(1|2|3|4|5|6|7|8|9|10|11|12)$/.test(txt) && rect.left < dayHeaders[0].left) {
-                        tietRows.push({ tiet: parseInt(txt, 10), top: rect.top, bottom: rect.bottom, centerY: (rect.top + rect.bottom) / 2 });
-                    }
-                    if (['Sáng', 'Chiều', 'Tối'].includes(txt) && rect.left < dayHeaders[0].left) {
-                        buoiRows.push({ buoi: txt, top: rect.top, bottom: rect.bottom });
-                    }
-                }
-
-                // 3. Quét tất cả các ô nằm bên dưới hàng tiêu đề và nằm trong vùng cột Thứ 2 -> Chủ nhật
-                const headerBottom = Math.max(...dayHeaders.map(h => h.left ? cellBottom(tkb) : 0));
-                function cellBottom(table) {
-                    const th = Array.from(table.querySelectorAll('td, th')).find(c => c.innerText.trim().toLowerCase() === 'thứ 2');
-                    return th ? th.getBoundingClientRect().bottom : 0;
-                }
-                const minTop = cellBottom(tkb) - 2;
-
-                const results = [];
-                for (const cell of allCells) {
-                    const txt = cell.innerText.trim();
-                    if (!txt || txt.length < 2) continue;
-                    const rect = cell.getBoundingClientRect();
-                    if (rect.top < minTop) continue;
-
-                    const centerX = (rect.left + rect.right) / 2;
-                    const matchedDay = dayHeaders.find(h => centerX >= h.left - 5 && centerX <= h.right + 5);
-                    if (!matchedDay) continue;
-
-                    // Tìm các tiết nằm trong chiều cao của ô môn học này
-                    const matchedTiets = tietRows
-                        .filter(t => t.centerY >= rect.top - 3 && t.centerY <= rect.bottom + 3)
-                        .map(t => t.tiet)
-                        .sort((a, b) => a - b);
-
-                    const centerY = (rect.top + rect.bottom) / 2;
-                    const matchedBuoi = buoiRows.find(b => centerY >= b.top - 5 && centerY <= b.bottom + 5);
-
-                    results.push({
-                        d: matchedDay.d,
-                        b: matchedBuoi ? matchedBuoi.buoi : (matchedTiets[0] >= 6 ? 'Chiều' : 'Sáng'),
-                        tiets: matchedTiets,
-                        text: txt
-                    });
-                }
-                return results;
+                return Array.from(tkb.querySelectorAll('tr')).map(tr => {
+                    return Array.from(tr.querySelectorAll('td, th')).map(cell => ({
+                        text: cell.innerText.trim(),
+                        rowspan: parseInt(cell.getAttribute('rowspan') || '1', 10),
+                        colspan: parseInt(cell.getAttribute('colspan') || '1', 10)
+                    }));
+                });
             }""")
-            if res is not None:
-                extracted = res
+            if res:
+                rows_data = res
                 target_frame = frame
                 break
         except Exception:
             continue
 
     page_text = target_frame.inner_text("body")
-    week_match = re.search(r"TUẦN\s*(\d+)", page_text, re.I)
-    week_num = int(week_match.group(1)) if week_match else current_w
-    
     date_matches = re.findall(r"(\d{2}/\d{2}/\d{4})", page_text)
     if len(date_matches) < 2:
         return None
@@ -138,58 +73,87 @@ def parse_sims_table(page, current_w):
     from_date = d1.strftime("%Y-%m-%d")
     to_date = d2.strftime("%Y-%m-%d")
 
-    if not extracted:
+    if not rows_data:
         return None
 
     items = []
-    for cell in extracted:
-        raw_text = cell["text"]
-        lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
-        if not lines:
+    current_buoi = "Sáng"
+    tiet_counter = 0
+
+    for row in rows_data:
+        texts = [c["text"] for c in row]
+        full_row_str = " ".join(texts)
+
+        # 1. Lọc bỏ hoàn toàn các dòng tiêu đề và dòng chân trang (Lưu ý, Bình Dương, Người lập biểu...)
+        if any(k in full_row_str for k in ["Thứ 2", "THỜI KHOÁ BIỂU", "THỜI KHÓA BIỂU", "Lưu ý:", "Bình Dương", "NGƯỜI LẬP BIỂU"]):
+            continue
+        if len(row) < 7:
             continue
 
-        ten_mon = lines[0].lstrip("* ").strip()
-        # Bỏ qua ô Chào cờ nếu bạn không muốn hiện thành 1 môn học riêng, hoặc giữ lại tùy ý
-        if ten_mon.lower() == "chào cờ":
-            continue
+        prefix_cells = row[:-7]
+        for c in prefix_cells:
+            if c["text"] in ["Sáng", "Chiều", "Tối"]:
+                current_buoi = c["text"]
 
-        tiets = cell.get("tiets", [])
-        if len(tiets) > 1:
-            tiet_label = f"Tiết {tiets[0]}-{tiets[-1]}"
-        elif len(tiets) == 1:
-            tiet_label = f"Tiết {tiets[0]}"
+        tiet_bd = 0
+        for c in prefix_cells:
+            if c["text"].isdigit():
+                tiet_bd = int(c["text"])
+                break
+        if tiet_bd == 0:
+            tiet_counter += 1
+            tiet_bd = tiet_counter
         else:
-            tiet_label = ""
+            tiet_counter = tiet_bd
 
-        phong = ""
-        gvs = []
-        ghi_chu = ""
-
-        for line in lines[1:]:
-            low = line.lower()
-            if "phòng" in low or "sân" in low or line.startswith("P.") or line.startswith("P "):
-                phong = line
-            elif "thi" in low or re.match(r"^\d+/\d+$", line):
-                ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
-            elif "chào cờ" in low:
+        week_cells = row[-7:]
+        for idx, cell in enumerate(week_cells):
+            raw_text = cell["text"]
+            if not raw_text or len(raw_text) < 2:
                 continue
-            else:
-                gvs.append(line)
 
-        item = {
-            "d": cell["d"],
-            "b": cell["b"],
-            "t": tiet_label,
-            "n": ten_mon,
-            "r": phong,
-            "g": ", ".join(gvs)
-        }
-        if ghi_chu:
-            item["x"] = ghi_chu
-        go_target = map_subject(ten_mon)
-        if go_target:
-            item["go"] = go_target
-        items.append(item)
+            # Lọc bỏ lần nữa ở cấp độ từng ô nếu dính chữ chân trang
+            if any(k in raw_text for k in ["Lưu ý:", "Bình Dương", "NGƯỜI LẬP BIỂU"]):
+                continue
+
+            lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
+            ten_mon = lines[0].lstrip("* ").strip()
+            if ten_mon.lower() == "chào cờ":
+                continue
+
+            rs = cell["rowspan"]
+            tiet_kt = tiet_bd + rs - 1
+            tiet_label = f"Tiết {tiet_bd}-{tiet_kt}" if rs > 1 else f"Tiết {tiet_bd}"
+
+            phong = ""
+            gvs = []
+            ghi_chu = ""
+
+            for line in lines[1:]:
+                low = line.lower()
+                if "phòng" in low or "sân" in low or line.startswith("P.") or line.startswith("P "):
+                    phong = line
+                elif "thi" in low or re.match(r"^\d+/\d+$", line):
+                    ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
+                elif "chào cờ" in low:
+                    continue
+                else:
+                    gvs.append(line)
+
+            item = {
+                "d": idx + 2,
+                "b": current_buoi,
+                "t": tiet_label,
+                "n": ten_mon,
+                "r": phong,
+                "g": ", ".join(gvs)
+            }
+            if ghi_chu:
+                item["x"] = ghi_chu
+            go_target = map_subject(ten_mon)
+            if go_target:
+                item["go"] = go_target
+            items.append(item)
 
     if not items:
         return None
@@ -198,7 +162,7 @@ def parse_sims_table(page, current_w):
     items.sort(key=lambda x: (x["d"], buoi_order.get(x["b"], 4)))
 
     return {
-        "w": week_num,
+        "w": current_w,
         "from": from_date,
         "to": to_date,
         "hk": "HK1 · 2026-2027",
@@ -215,7 +179,7 @@ def click_search(page):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page = browser.new_page()
         
         page.goto("https://nln.phanmemdaotao.edu.vn/", timeout=60000, wait_until="domcontentloaded")
         page.wait_for_timeout(3000)
