@@ -1,0 +1,38 @@
+name: Cap nhat lich hoc tu dong
+
+on:
+  schedule:
+    # Chạy vào 14:00 UTC Chủ nhật (tức 21:00 giờ Việt Nam)
+    - cron: '0 14 * * 0'
+  workflow_dispatch: # Cho phép bạn bấm nút chạy thủ công để test bất cứ lúc nào
+
+permissions:
+  contents: write # Cấp quyền để GitHub tự lưu file lich_hoc.json mới vào repo
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tai code ve may ao
+        uses: actions/checkout@v4
+
+      - name: Cai dat Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Cai dat Playwright
+        run: |
+          pip install playwright
+          playwright install chromium
+
+      - name: Chay script lay lich hoc
+        run: python fetch_schedule.py
+
+      - name: Luu file lich_hoc.json len GitHub
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add lich_hoc.json
+          git commit -m "Tu dong cap nhat lich hoc" || exit 0
+          git push
