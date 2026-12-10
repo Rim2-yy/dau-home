@@ -17,23 +17,36 @@ def map_subject(name):
         return "Chính trị"
     return ""
 
-def select_by_option_text(page, target_text):
-    # Tự tìm ô dropdown nào có chứa đúng dòng chữ cần chọn (bỏ qua tên ID)
-    found = page.evaluate("""(target) => {
-        const selects = Array.from(document.querySelectorAll('select'));
-        for (const sel of selects) {
-            const opt = Array.from(sel.options).find(o => o.text.trim() === target);
-            if (opt) {
-                sel.value = opt.value;
-                sel.dispatchEvent(new Event('change', { bubbles: true }));
-                return true;
-            }
-        }
-        return false;
-    }""", target_text)
-    if not found:
-        raise Exception(f"Khong tim thay lua chon: {target_text}")
-    page.wait_for_timeout(2000) # Chờ ASP.NET postback load lại trang
+def smart_select(page, keyword):
+    # Tìm tất cả thẻ select trên cả trang chính và iframe (nếu có)
+    frames = [page.main_frame] + page.frames
+    for frame in frames:
+        try:
+            result = frame.evaluate("""(kw) => {
+                const selects = Array.from(document.querySelectorAll('select'));
+                for (const sel of selects) {
+                    const opt = Array.from(sel.options).find(o => 
+                        o.text.replace(/\\s+/g, '').includes(kw.replace(/\\s+/g, ''))
+                    );
+                    if (opt) {
+                        sel.value = opt.value;
+                        sel.dispatchEvent(new Event('change', { bubbles: true }));
+                        return { ok: true, matched: opt.text.trim() };
+                    }
+                }
+                return { ok: false, allOptions: selects.map(s => Array.from(s.options).map(o => o.text.trim())) };
+            }""", keyword)
+            
+            if result.get("ok"):
+                print(f"Da chon thanh cong: {result['matched']}")
+                page.wait_for_timeout(2500)
+                return True
+        except Exception:
+            continue
+            
+    # Nếu không tìm thấy, in ra toàn bộ chữ đang có trên trang để debug
+    print(f"KHONG TIM THAY '{keyword}'. Cac dropdown hien co:", result.get("allOptions"))
+    return False
 
 def parse_table(page):
     rows = page.evaluate("""() => {
@@ -107,22 +120,42 @@ def parse_table(page):
     }]
 
 def main():
-    url = "https://phanmemdaotao.edu.vn"
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
-        page.goto(url, timeout=60000, wait_until="networkidle")
         
-        # Tự động tìm và chọn đúng Niên học, Học kỳ, Lớp học
-        select_by_option_text(page, "2026 - 2027")
-        select_by_option_text(page, "1")
-        select_by_option_text(page, "43E")
+        # Vào trang chủ trước để lấy cookie phiên làm việc hợp lệ, sau đó bấm menu TKB Tuần của lớp
+        page.goto("https://nln.phanmemdaotao.edu.vn/", timeout=60000, wait_until="domcontentloaded")
+        page.wait_for_timeout(3000)
         
-        # Bấm nút Tìm kiếm
-        page.locator("input[value*='Tìm'], button:has-text('Tìm')").first.click()
+        # Bấm vào mục "TKB Tuần của lớp"
+        tkb_link = page.locator("a:has-text('TKB Tuần của lớp')").first
+        if tkb_link.count() > 0:
+            tkb_link.click()
+            page.wait_for_timeout(3000)
+        else:
+            page.goto("https://nln.phanmemdaotao.edu.vn/Pages/Sims/ScheduleOfClass.aspx?pt=4", timeout=60000)
+            page.wait_for_timeout(3000)
+        
+        # Chọn Niên học, Học kỳ, Lớp (tự bỏ qua dấu cách thừa)
+        if not smart_select(page, "2026-2027"):
+            raise Exception("Khong tim thay Nien hoc")
+        if not smart_select(page, "1"):
+            raise Exception("Khong tim thay Hoc ky")
+        if not smart_select(page, "43E"):
+            raise Exception("Khong tim thay Lop 43E")
+        
+        # Bấm nút Tìm kiếm / Xem TKB
+        btn = page.locator("input[type='submit'], input[type='button'], button").filter(has_text=re.compile(r"Tìm|Xem", re.I)).first
+        if btn.count() > 0:
+            btn.click()
+        else:
+            page.locator("input[value*='Tìm'], input[value*='Xem']").first.click()
+            
         page.wait_for_timeout(3000)
         
         sched_data = parse_table(page)
+        print("Ket qua trich xuat:", json.dumps(sched_data, ensure_ascii=False))
         
         with open("lich_hoc.json", "w", encoding="utf-8") as f:
             json.dump(sched_data, f, ensure_ascii=False, indent=2)
