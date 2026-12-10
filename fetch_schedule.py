@@ -17,8 +17,7 @@ def map_subject(name):
         return "Chính trị"
     return ""
 
-def native_select(page, keyword):
-    # Tìm thẻ <select> chứa option khớp từ khóa và dùng select_option chuẩn để kích hoạt ASP.NET PostBack
+def native_select(page, keyword, exact=False):
     frames = [page.main_frame] + page.frames
     for frame in frames:
         selects = frame.locator("select")
@@ -29,10 +28,11 @@ def native_select(page, keyword):
             for opt_text in options:
                 clean_opt = re.sub(r"\s+", "", opt_text)
                 clean_kw = re.sub(r"\s+", "", keyword)
-                if clean_kw in clean_opt:
-                    print(f"Dang chon '{opt_text.strip()}'...")
+                matched = (clean_opt == clean_kw) if exact else (clean_kw in clean_opt)
+                if matched:
+                    print(f"Da chon '{opt_text.strip()}'...")
                     sel.select_option(label=opt_text)
-                    page.wait_for_timeout(3000) # Chờ ASP.NET tải lại dữ liệu
+                    page.wait_for_timeout(2000)
                     return True
     print(f"Canh bao: Khong tim thay lua chon '{keyword}'")
     return False
@@ -40,105 +40,125 @@ def native_select(page, keyword):
 def parse_sims_table(page):
     frames = [page.main_frame] + page.frames
     target_frame = page.main_frame
-    rows = []
-    
+    table_data = None
+
     for frame in frames:
         try:
             res = frame.evaluate("""() => {
                 const tables = Array.from(document.querySelectorAll('table'));
                 const tkb = tables.find(t => t.innerText.includes('Mã lớp') && t.innerText.includes('Thứ 2'));
-                if (!tkb) return [];
-                return Array.from(tkb.querySelectorAll('tr')).map(tr => 
-                    Array.from(tr.querySelectorAll('td, th')).map(td => td.innerText.trim())
-                );
+                if (!tkb) return null;
+
+                const trs = Array.from(tkb.querySelectorAll('tr'));
+                const grid = [];
+                for (let r = 0; r < trs.length; r++) {
+                    if (!grid[r]) grid[r] = [];
+                    let c = 0;
+                    const cells = Array.from(trs[r].querySelectorAll('td, th'));
+                    for (const cell of cells) {
+                        while (grid[r][c]) c++;
+                        const rs = parseInt(cell.getAttribute('rowspan') || '1', 10);
+                        const cs = parseInt(cell.getAttribute('colspan') || '1', 10);
+                        const text = cell.innerText.trim();
+                        for (let dr = 0; dr < rs; dr++) {
+                            if (!grid[r + dr]) grid[r + dr] = [];
+                            for (let dc = 0; dc < cs; dc++) {
+                                grid[r + dr][c + dc] = {
+                                    text: text,
+                                    rowspan: rs,
+                                    isOrigin: (dr === 0 && dc === 0)
+                                };
+                            }
+                        }
+                        c += cs;
+                    }
+                }
+                return grid;
             }""")
             if res:
-                rows = res
+                table_data = res
                 target_frame = frame
                 break
         except Exception:
             continue
 
     page_text = target_frame.inner_text("body")
-    print("Tieu de trang sau khi tim:", page_text[:300].replace("\n", " "))
-    
     week_match = re.search(r"TUẦN\s*(\d+)", page_text, re.I)
-    week_num = int(week_match.group(1)) if week_match else 19
+    week_num = int(week_match.group(1)) if week_match else 0
     
     date_matches = re.findall(r"(\d{2}/\d{2}/\d{4})", page_text)
-    from_date = "2026-12-07"
-    to_date = "2026-12-13"
-    if len(date_matches) >= 2:
-        d1 = datetime.strptime(date_matches[0], "%d/%m/%Y")
-        d2 = datetime.strptime(date_matches[1], "%d/%m/%Y")
-        from_date = d1.strftime("%Y-%m-%d")
-        to_date = d2.strftime("%Y-%m-%d")
+    if len(date_matches) < 2:
+        return None
+        
+    d1 = datetime.strptime(date_matches[0], "%d/%m/%Y")
+    d2 = datetime.strptime(date_matches[1], "%d/%m/%Y")
+    from_date = d1.strftime("%Y-%m-%d")
+    to_date = d2.strftime("%Y-%m-%d")
 
     items = []
-    current_buoi = "Sáng"
-    col_thu2 = 4 # Mặc định cột Thứ 2 nằm ở vị trí index 4 (sau Mã lớp, Buổi, Tiết, Giờ dạy)
+    if not table_data:
+        return None
 
-    for row in rows:
-        if not row:
+    header_row_idx = -1
+    col_thu2 = 4
+    col_buoi = 1
+    col_tiet = 2
+    for r_idx, row in enumerate(table_data):
+        texts = [c["text"] if c else "" for c in row]
+        if "Thứ 2" in texts:
+            header_row_idx = r_idx
+            col_thu2 = texts.index("Thứ 2")
+            if "Buổi" in texts: col_buoi = texts.index("Buổi")
+            if "Tiết" in texts: col_tiet = texts.index("Tiết")
+            break
+
+    for r_idx in range(header_row_idx + 1, len(table_data)):
+        row = table_data[r_idx]
+        if not row or len(row) <= col_thu2:
             continue
-        # Xác định chính xác vị trí cột "Thứ 2" từ dòng tiêu đề
-        if "Thứ 2" in row:
-            col_thu2 = row.index("Thứ 2")
-            continue
-        if any("THỜI KHOÁ BIỂU" in c.upper() or "THỜI KHÓA BIỂU" in c.upper() for c in row):
-            continue
 
-        # Cập nhật Buổi (Sáng / Chiều / Tối) nếu ô đó có chữ
-        row_str = " ".join(row[:col_thu2])
-        if "Sáng" in row_str: current_buoi = "Sáng"
-        elif "Chiều" in row_str: current_buoi = "Chiều"
-        elif "Tối" in row_str: current_buoi = "Tối"
+        buoi = row[col_buoi]["text"] if row[col_buoi] else "Sáng"
+        tiet_bat_dau_str = row[col_tiet]["text"] if row[col_tiet] else ""
+        tiet_bd = int(tiet_bat_dau_str) if tiet_bat_dau_str.isdigit() else 1
 
-        # Lấy thông tin tiết mặc định ở cột Tiết (nếu có)
-        default_tiet = ""
-        if col_thu2 >= 2 and len(row) > col_thu2 - 2:
-            t_val = row[col_thu2 - 2].strip()
-            if t_val and t_val.isdigit():
-                default_tiet = f"Tiết {t_val}"
-
-        # Duyệt qua 7 cột từ Thứ 2 đến Chủ nhật
         for offset in range(7):
             c_idx = col_thu2 + offset
-            if c_idx >= len(row):
+            if c_idx >= len(row) or not row[c_idx]:
                 continue
-            cell = row[c_idx].strip()
-            if not cell or len(cell) < 3:
+            cell_info = row[c_idx]
+            if not cell_info["isOrigin"]:
                 continue
 
-            lines = [l.strip() for l in cell.split("\n") if l.strip()]
-            ten_mon = lines[0]
-            tiet = default_tiet
+            raw_text = cell_info["text"]
+            if not raw_text or len(raw_text) < 2:
+                continue
+
+            rs = cell_info["rowspan"]
+            tiet_kt = tiet_bd + rs - 1
+            tiet_label = f"Tiết {tiet_bd}-{tiet_kt}" if rs > 1 else f"Tiết {tiet_bd}"
+
+            lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
+            ten_mon = lines[0].lstrip("* ").strip()
             phong = ""
-            gv = ""
+            gvs = []
             ghi_chu = ""
 
             for line in lines[1:]:
                 low = line.lower()
-                if "tiết" in low:
-                    tiet = line
-                elif "phòng" in low or line.startswith("P.") or line.startswith("P "):
+                if "phòng" in low or line.startswith("P.") or line.startswith("P "):
                     phong = line
-                elif "gv" in low or "giảng viên" in low:
-                    gv = re.sub(r"^(GV|Giảng viên)[:\s]*", "", line, flags=re.I)
-                elif "thi" in low:
-                    ghi_chu = line
-                elif not phong and len(line) <= 15:
-                    phong = line
-                elif not gv:
-                    gv = line
+                elif "thi" in low or re.match(r"^\d+/\d+$", line):
+                    ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
+                else:
+                    gvs.append(line)
 
             item = {
-                "d": offset + 2, # 2 = Thứ 2 ... 8 = Chủ nhật
-                "b": current_buoi,
-                "t": tiet,
+                "d": offset + 2,
+                "b": buoi,
+                "t": tiet_label,
                 "n": ten_mon,
                 "r": phong,
-                "g": gv
+                "g": ", ".join(gvs)
             }
             if ghi_chu:
                 item["x"] = ghi_chu
@@ -147,14 +167,23 @@ def parse_sims_table(page):
                 item["go"] = go_target
             items.append(item)
 
-    return [{
+    if not items:
+        return None
+
+    return {
         "w": week_num,
         "from": from_date,
         "to": to_date,
         "hk": "HK1 · 2026-2027",
         "cls": "Lớp 43E",
         "items": items
-    }]
+    }
+
+def click_search(page):
+    btn = page.locator("input[value*='Tìm kiếm'], button:has-text('Tìm kiếm')").first
+    if btn.count() > 0:
+        btn.click()
+        page.wait_for_timeout(2500)
 
 def main():
     with sync_playwright() as p:
@@ -172,25 +201,37 @@ def main():
             page.goto("https://nln.phanmemdaotao.edu.vn/Pages/Sims/ScheduleOfClass.aspx?pt=4", timeout=60000)
             page.wait_for_timeout(3000)
         
-        # Chọn lần lượt từng ô để kích hoạt đúng PostBack của trường
+        # Chọn đủ 5 bộ lọc chuẩn của trường
         native_select(page, "2026-2027")
-        native_select(page, "Học kỳ 1") # Nếu không có chữ "Học kỳ 1", sẽ tự thử tìm số "1" ở dòng dưới
+        native_select(page, "1", exact=True)
+        native_select(page, "Ngoại ngữ")
+        native_select(page, "K43")
         native_select(page, "43E")
         
-        # Bấm nút Xem / Tìm kiếm
-        btn = page.locator("input[type='submit'], input[type='button'], button").filter(has_text=re.compile(r"Tìm|Xem", re.I)).first
-        if btn.count() > 0:
-            btn.click()
-        else:
-            page.locator("input[value*='Tìm'], input[value*='Xem']").first.click()
+        click_search(page)
+        
+        all_weeks = []
+        first_data = parse_sims_table(page)
+        start_w = first_data["w"] if first_data else 19
+        if first_data:
+            all_weeks.append(first_data)
             
-        page.wait_for_timeout(4000)
+        # Quét tự động các tuần tiếp theo (bỏ qua tuần trống như Tuần 21, lấy tiếp Tuần 22...)
+        for w in range(start_w + 1, start_w + 10):
+            if not native_select(page, f"Tuần {w}", exact=True):
+                break
+            click_search(page)
+            w_data = parse_sims_table(page)
+            if w_data:
+                print(f"Da lay xong Tuan {w} ({len(w_data['items'])} mon)")
+                all_weeks.append(w_data)
+            else:
+                print(f"Tuan {w} trong lich, bo qua.")
         
-        sched_data = parse_sims_table(page)
-        print("Ket qua lich hoc:", json.dumps(sched_data, ensure_ascii=False))
-        
-        with open("lich_hoc.json", "w", encoding="utf-8") as f:
-            json.dump(sched_data, f, ensure_ascii=False, indent=2)
+        if all_weeks:
+            with open("lich_hoc.json", "w", encoding="utf-8") as f:
+                json.dump(all_weeks, f, ensure_ascii=False, indent=2)
+            print(f"Hoan tat! Da luu {len(all_weeks)} tuan co lich hoc.")
             
         browser.close()
 
