@@ -2,12 +2,12 @@ name: Cap nhat lich hoc tu dong
 
 on:
   schedule:
-    # Chạy vào 14:00 UTC Chủ nhật (tức 21:00 giờ Việt Nam)
-    - cron: '0 14 * * 0'
-  workflow_dispatch: # Cho phép bạn bấm nút chạy thủ công để test bất cứ lúc nào
+    # Chạy vào 14:00 UTC hàng ngày (tức 21:00 tối giờ Việt Nam)
+    - cron: '0 14 * * *'
+  workflow_dispatch:
 
 permissions:
-  contents: write # Cấp quyền để GitHub tự lưu file lich_hoc.json mới vào repo
+  contents: write
 
 jobs:
   build:
