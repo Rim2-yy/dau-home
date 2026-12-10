@@ -34,7 +34,6 @@ def native_select(page, keyword, exact=False):
                     sel.select_option(label=opt_text)
                     page.wait_for_timeout(2000)
                     return True
-    print(f"Canh bao: Khong tim thay lua chon '{keyword}'")
     return False
 
 def parse_sims_table(page):
@@ -99,26 +98,30 @@ def parse_sims_table(page):
     if not table_data:
         return None
 
+    # Tìm hàng tiêu đề chứa chính xác chữ "Thứ 2" và "Thứ 3"
     header_row_idx = -1
-    col_thu2 = 4
-    col_buoi = 1
-    col_tiet = 2
+    col_thu2 = -1
+    col_buoi = -1
+    col_tiet = -1
     for r_idx, row in enumerate(table_data):
-        texts = [c["text"] if c else "" for c in row]
-        if "Thứ 2" in texts:
+        texts = [c["text"].strip() if c else "" for c in row]
+        if "Thứ 2" in texts and "Thứ 3" in texts:
             header_row_idx = r_idx
             col_thu2 = texts.index("Thứ 2")
             if "Buổi" in texts: col_buoi = texts.index("Buổi")
             if "Tiết" in texts: col_tiet = texts.index("Tiết")
             break
 
+    if header_row_idx == -1 or col_thu2 == -1:
+        return None
+
     for r_idx in range(header_row_idx + 1, len(table_data)):
         row = table_data[r_idx]
         if not row or len(row) <= col_thu2:
             continue
 
-        buoi = row[col_buoi]["text"] if row[col_buoi] else "Sáng"
-        tiet_bat_dau_str = row[col_tiet]["text"] if row[col_tiet] else ""
+        buoi = row[col_buoi]["text"].strip() if (col_buoi != -1 and row[col_buoi]) else "Sáng"
+        tiet_bat_dau_str = row[col_tiet]["text"].strip() if (col_tiet != -1 and row[col_tiet]) else ""
         tiet_bd = int(tiet_bat_dau_str) if tiet_bat_dau_str.isdigit() else 1
 
         for offset in range(7):
@@ -129,8 +132,9 @@ def parse_sims_table(page):
             if not cell_info["isOrigin"]:
                 continue
 
-            raw_text = cell_info["text"]
-            if not raw_text or len(raw_text) < 2:
+            raw_text = cell_info["text"].strip()
+            # Bỏ qua nếu ô trống hoặc vô tình dính chữ tiêu đề Thứ
+            if not raw_text or len(raw_text) < 2 or raw_text in ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]:
                 continue
 
             rs = cell_info["rowspan"]
@@ -145,15 +149,17 @@ def parse_sims_table(page):
 
             for line in lines[1:]:
                 low = line.lower()
-                if "phòng" in low or line.startswith("P.") or line.startswith("P "):
+                if "phòng" in low or "sân" in low or line.startswith("P.") or line.startswith("P "):
                     phong = line
                 elif "thi" in low or re.match(r"^\d+/\d+$", line):
                     ghi_chu = line.replace("Ca - ", "Thi ").replace("(Thi)", "")
+                elif "chào cờ" in low:
+                    continue
                 else:
                     gvs.append(line)
 
             item = {
-                "d": offset + 2,
+                "d": offset + 2, # 2 = Thứ 2 ... 8 = Chủ nhật
                 "b": buoi,
                 "t": tiet_label,
                 "n": ten_mon,
@@ -201,23 +207,15 @@ def main():
             page.goto("https://nln.phanmemdaotao.edu.vn/Pages/Sims/ScheduleOfClass.aspx?pt=4", timeout=60000)
             page.wait_for_timeout(3000)
         
-        # Chọn đủ 5 bộ lọc chuẩn của trường
         native_select(page, "2026-2027")
         native_select(page, "1", exact=True)
         native_select(page, "Ngoại ngữ")
         native_select(page, "K43")
         native_select(page, "43E")
         
-        click_search(page)
-        
+        # Quét từ Tuần 19 trở đi (bỏ qua các tuần đã qua từ đầu học kỳ)
         all_weeks = []
-        first_data = parse_sims_table(page)
-        start_w = first_data["w"] if first_data else 19
-        if first_data:
-            all_weeks.append(first_data)
-            
-        # Quét tự động các tuần tiếp theo (bỏ qua tuần trống như Tuần 21, lấy tiếp Tuần 22...)
-        for w in range(start_w + 1, start_w + 10):
+        for w in range(19, 30):
             if not native_select(page, f"Tuần {w}", exact=True):
                 break
             click_search(page)
@@ -225,13 +223,11 @@ def main():
             if w_data:
                 print(f"Da lay xong Tuan {w} ({len(w_data['items'])} mon)")
                 all_weeks.append(w_data)
-            else:
-                print(f"Tuan {w} trong lich, bo qua.")
         
         if all_weeks:
             with open("lich_hoc.json", "w", encoding="utf-8") as f:
                 json.dump(all_weeks, f, ensure_ascii=False, indent=2)
-            print(f"Hoan tat! Da luu {len(all_weeks)} tuan co lich hoc.")
+            print(f"Hoan tat! Da luu {len(all_weeks)} tuan.")
             
         browser.close()
 
