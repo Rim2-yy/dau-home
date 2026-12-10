@@ -7,8 +7,44 @@
     "cls": "Lớp 43E",
     "items": [
       {
-        "d": 3,
-        "b": "* Chào cờ\n\n\n3/10",
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "25/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "Tiết 2",
+        "n": "Giáo dục Chính trị",
+        "r": "Phòng 07",
+        "g": "C.N.Mai, C.Khoa",
+        "x": "Thi 08h30",
+        "go": "Chính trị"
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 5,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
+      },
+      {
+        "d": 6,
+        "b": "Sáng",
         "t": "Tiết 1-5",
         "n": "Tiếng Anh 1",
         "r": "Phòng 09",
@@ -20,58 +56,269 @@
   },
   {
     "w": 1,
-    "from": "2027-01-11",
-    "to": "2027-01-17",
+    "from": "2026-12-21",
+    "to": "2026-12-27",
     "hk": "HK1 · 2026-2027",
     "cls": "Lớp 43E",
     "items": [
       {
         "d": 3,
-        "b": "Tiếng Anh 1\nPhòng 09\nT.Thiện\n20/60",
-        "t": "Tiết 1-5",
-        "n": "Tiếng Anh 1",
-        "r": "Phòng 09",
-        "g": "",
-        "x": "25/60",
-        "go": "Tiếng Anh cơ bản"
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 6,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
       }
     ]
   },
   {
     "w": 1,
-    "from": "2027-01-18",
-    "to": "2027-01-24",
+    "from": "2026-12-28",
+    "to": "2027-01-03",
     "hk": "HK1 · 2026-2027",
     "cls": "Lớp 43E",
     "items": [
       {
-        "d": 3,
-        "b": "Tiếng Anh 1\nPhòng 09\nT.Thiện\n30/60",
-        "t": "Tiết 1-5",
-        "n": "Tiếng Anh 1",
-        "r": "Phòng 09",
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 1",
+        "n": "Sinh hoạt chủ nhiệm",
+        "r": "",
         "g": "",
-        "x": "35/60",
-        "go": "Tiếng Anh cơ bản"
+        "x": "4/10"
+      },
+      {
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "35/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "Tiết 1-4",
+        "n": "Ngữ pháp Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Khuê",
+        "x": "60/60",
+        "go": "Ngữ pháp tiếng Anh"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
       }
     ]
   },
   {
     "w": 1,
-    "from": "2027-01-25",
-    "to": "2027-01-31",
+    "from": "2026-12-28",
+    "to": "2027-01-03",
     "hk": "HK1 · 2026-2027",
     "cls": "Lớp 43E",
     "items": [
       {
-        "d": 3,
-        "b": "* Sinh hoạt chủ nhiệm\n\n\n5/10",
-        "t": "Tiết 1-5",
-        "n": "Tiếng Anh 1",
-        "r": "Phòng 09",
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 1",
+        "n": "Sinh hoạt chủ nhiệm",
+        "r": "",
         "g": "",
-        "x": "45/60",
-        "go": "Tiếng Anh cơ bản"
+        "x": "4/10"
+      },
+      {
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "35/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "Tiết 1-4",
+        "n": "Ngữ pháp Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Khuê",
+        "x": "60/60",
+        "go": "Ngữ pháp tiếng Anh"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
+      }
+    ]
+  },
+  {
+    "w": 1,
+    "from": "2027-01-04",
+    "to": "2027-01-10",
+    "hk": "HK1 · 2026-2027",
+    "cls": "Lớp 43E",
+    "items": [
+      {
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "40/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "Tiết 1-5",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "45/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
+      }
+    ]
+  },
+  {
+    "w": 1,
+    "from": "2027-01-04",
+    "to": "2027-01-10",
+    "hk": "HK1 · 2026-2027",
+    "cls": "Lớp 43E",
+    "items": [
+      {
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "40/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "Tiết 1-5",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "45/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
+      }
+    ]
+  },
+  {
+    "w": 1,
+    "from": "2027-01-04",
+    "to": "2027-01-10",
+    "hk": "HK1 · 2026-2027",
+    "cls": "Lớp 43E",
+    "items": [
+      {
+        "d": 2,
+        "b": "Sáng",
+        "t": "Tiết 2-6",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "40/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 3,
+        "b": "Sáng",
+        "t": "",
+        "n": "Lưu ý: Thời gian học: Sáng 7 - 11h; Chiều 13h - 17h ; Tối 17h30 - 21h30",
+        "r": "",
+        "g": ""
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "Tiết 1-5",
+        "n": "Phát âm Tiếng Anh",
+        "r": "Phòng 09",
+        "g": "C.Tuyền",
+        "x": "45/45",
+        "go": "Phát âm IPA"
+      },
+      {
+        "d": 4,
+        "b": "Sáng",
+        "t": "",
+        "n": "Bình Dương, ngày.......tháng........năm 20.....",
+        "r": "",
+        "g": "NGƯỜI LẬP BIỂU"
       }
     ]
   }
