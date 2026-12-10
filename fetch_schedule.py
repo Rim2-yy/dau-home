@@ -1,7 +1,10 @@
+import os
 import json
 import re
 from datetime import datetime
 from playwright.sync_api import sync_playwright
+import firebase_admin
+from firebase_admin import credentials, firestore
 
 def map_subject(name):
     low = name.lower()
@@ -84,7 +87,6 @@ def parse_sims_table(page, current_w):
         texts = [c["text"] for c in row]
         full_row_str = " ".join(texts)
 
-        # 1. Lọc bỏ hoàn toàn các dòng tiêu đề và dòng chân trang (Lưu ý, Bình Dương, Người lập biểu...)
         if any(k in full_row_str for k in ["Thứ 2", "THỜI KHOÁ BIỂU", "THỜI KHÓA BIỂU", "Lưu ý:", "Bình Dương", "NGƯỜI LẬP BIỂU"]):
             continue
         if len(row) < 7:
@@ -111,8 +113,6 @@ def parse_sims_table(page, current_w):
             raw_text = cell["text"]
             if not raw_text or len(raw_text) < 2:
                 continue
-
-            # Lọc bỏ lần nữa ở cấp độ từng ô nếu dính chữ chân trang
             if any(k in raw_text for k in ["Lưu ý:", "Bình Dương", "NGƯỜI LẬP BIỂU"]):
                 continue
 
@@ -205,13 +205,20 @@ def main():
             click_search(page)
             w_data = parse_sims_table(page, w)
             if w_data:
-                print(f"Da lay xong Tuan {w}:", json.dumps(w_data, ensure_ascii=False))
+                print(f"Da lay xong Tuan {w}")
                 all_weeks.append(w_data)
         
         if all_weeks:
-            with open("lich_hoc.json", "w", encoding="utf-8") as f:
-                json.dump(all_weeks, f, ensure_ascii=False, indent=2)
-            print(f"Hoan tat! Da luu {len(all_weeks)} tuan.")
+            cred_dict = json.loads(os.environ["FIREBASE_KEY"])
+            cred = credentials.Certificate(cred_dict)
+            firebase_admin.initialize_app(cred)
+            db = firestore.client()
+            
+            db.collection("lich_hoc").document("lop_43E").set({
+                "weeks": all_weeks,
+                "updated_at": datetime.now().isoformat()
+            })
+            print(f"Da day thanh cong {len(all_weeks)} tuan len Firebase!")
             
         browser.close()
 
